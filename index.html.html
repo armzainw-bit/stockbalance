@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>รายงานอายุสินค้าภาพรวม</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #f5f5f3; color: #1a1a1a; font-size: 13px; }
+  .topbar { background: #185FA5; color: #fff; padding: 14px 24px; display: flex; align-items: center; gap: 12px; }
+  .topbar h1 { font-size: 17px; font-weight: 500; }
+  .topbar p { font-size: 12px; opacity: 0.75; margin-top: 2px; }
+  .main { padding: 20px 24px; }
+  .upload-zone { border: 2px dashed #b0c8e8; border-radius: 10px; padding: 32px; text-align: center; cursor: pointer; background: #fff; margin-bottom: 18px; transition: background 0.15s, border-color 0.15s; }
+  .upload-zone:hover, .upload-zone.drag { background: #e6f1fb; border-color: #378ADD; }
+  .upload-zone .icon { font-size: 40px; margin-bottom: 10px; }
+  .upload-zone p { font-size: 14px; color: #444; }
+  .upload-zone .hint { font-size: 12px; color: #888; margin-top: 4px; }
+  #fileInput { display: none; }
+  #reportArea { display: none; }
+  .today-info { font-size: 12px; color: #888; margin-bottom: 12px; }
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 16px; }
+  .mc { background: #fff; border-radius: 8px; padding: 12px 14px; border: 1px solid #e8e8e8; }
+  .mc .ml { font-size: 11px; color: #888; margin-bottom: 3px; }
+  .mc .mv { font-size: 22px; font-weight: 600; color: #185FA5; }
+  .controls { display: flex; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; align-items: center; background: #fff; padding: 10px 14px; border-radius: 8px; border: 1px solid #e8e8e8; }
+  .controls label { font-size: 12px; color: #666; }
+  .controls select, .controls input[type=text] { font-size: 12px; padding: 5px 8px; border-radius: 6px; border: 1px solid #d0d0d0; background: #fff; color: #1a1a1a; }
+  .controls input[type=text] { width: 180px; }
+  .btn-export { margin-left: auto; background: #185FA5; color: #fff; border: none; padding: 6px 16px; border-radius: 6px; font-size: 12px; cursor: pointer; font-weight: 500; }
+  .btn-export:hover { background: #0C447C; }
+  .table-wrap { overflow-x: auto; border: 1px solid #ddd; border-radius: 10px; background: #fff; }
+  table { border-collapse: collapse; font-size: 12px; min-width: 100%; }
+  table th { background: #f0f4f8; padding: 7px 10px; text-align: center; font-weight: 600; font-size: 11px; color: #444; border-bottom: 1px solid #ddd; border-right: 1px solid #e8e8e8; white-space: nowrap; }
+  table th.sl1 { position: sticky; left: 0; z-index: 3; background: #f0f4f8; text-align: left; min-width: 90px; }
+  table th.sl2 { position: sticky; left: 90px; z-index: 3; background: #f0f4f8; text-align: left; min-width: 180px; }
+  table td { padding: 6px 10px; border-bottom: 1px solid #f0f0f0; border-right: 1px solid #f0f0f0; color: #1a1a1a; vertical-align: middle; white-space: nowrap; }
+  table td.sl1 { position: sticky; left: 0; z-index: 1; background: #fff; font-family: 'Courier New', monospace; font-size: 11px; font-weight: 600; min-width: 90px; }
+  table td.sl2 { position: sticky; left: 90px; z-index: 1; background: #fff; max-width: 220px; overflow: hidden; text-overflow: ellipsis; min-width: 180px; }
+  table tr:hover td { background: #f7f9fc; }
+  table tr:hover td.sl1, table tr:hover td.sl2 { background: #f7f9fc; }
+  table td.num { text-align: right; }
+  .cell-val { display: inline-block; padding: 1px 5px; border-radius: 4px; font-weight: 500; min-width: 30px; text-align: right; font-size: 12px; }
+  .d1  { background: #d4edba; color: #1e5e08; }
+  .d2  { background: #e6f2d4; color: #2e6e10; }
+  .d3  { background: #fde8c0; color: #7a4800; }
+  .d4  { background: #fcd5c0; color: #7a2800; }
+  .d5p { background: #fac8c8; color: #7a0a0a; }
+  tr.wh-hdr td { background: #dbeeff; color: #0C447C; font-weight: 700; font-size: 11px; padding: 5px 10px; }
+  tr.wh-hdr td.sl1, tr.wh-hdr td.sl2 { background: #dbeeff; color: #0C447C; }
+  tr.wh-sub td { background: #e8f5e0; color: #1e5e08; font-weight: 600; }
+  tr.wh-sub td.sl1, tr.wh-sub td.sl2 { background: #e8f5e0; color: #1e5e08; }
+  tr.grand td { background: #f0f4f8; font-weight: 700; border-top: 2px solid #b0c8e8; }
+  tr.grand td.sl1, tr.grand td.sl2 { background: #f0f4f8; }
+  .day-num { font-weight: 700; font-size: 12px; color: #185FA5; }
+  .day-date { font-size: 10px; color: #888; }
+  .row-count { font-size: 12px; color: #888; margin-top: 8px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+  .leg-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #555; }
+  .leg-dot { width: 12px; height: 12px; border-radius: 3px; }
+  .loading-msg { text-align: center; padding: 30px; color: #888; font-size: 14px; line-height: 1.8; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div>
+    <h1>📦 รายงานอายุสินค้าภาพรวม</h1>
+    <p>Pivot ไล่ Day — แยกตามคลัง 0901 / 0902 / 0903 / 0904</p>
+  </div>
+</div>
+
+<div class="main">
+  <div class="upload-zone" id="uploadZone">
+    <div class="icon">📊</div>
+    <p>คลิกหรือลากไฟล์ Excel มาวางที่นี่</p>
+    <p class="hint">รองรับ .xls และ .xlsx</p>
+    <input type="file" id="fileInput" accept=".xls,.xlsx">
+  </div>
+
+  <div id="reportArea">
+    <div class="today-info" id="todayInfo"></div>
+    <div class="metrics" id="metricsArea"></div>
+    <div class="controls">
+      <label>คลัง:</label>
+      <select id="whSelect">
+        <option value="ALL">ทั้งหมด</option>
+        <option value="0901">0901 — Chill หน้าโรง</option>
+        <option value="0902">0902 — Chill รอจ่ายในเครือ</option>
+        <option value="0903">0903 — Chill Co-Chain</option>
+        <option value="0904">0904 — ห้อง DC CHILL</option>
+      </select>
+      <label>ค้นหา SKU:</label>
+      <input type="text" id="searchInput" placeholder="รหัส / ชื่อสินค้า...">
+      <label>แสดงสูงสุด:</label>
+      <select id="maxDays">
+        <option value="10">10 วัน</option>
+        <option value="20">20 วัน</option>
+        <option value="30" selected>30 วัน</option>
+        <option value="60">60 วัน</option>
+        <option value="999">ทั้งหมด</option>
+      </select>
+      <button class="btn-export" onclick="exportExcel()">⬇ Export Excel</button>
+    </div>
+    <div class="legend">
+      <span class="leg-item"><span class="leg-dot" style="background:#d4edba;"></span>DAY1 (วันนี้)</span>
+      <span class="leg-item"><span class="leg-dot" style="background:#e6f2d4;"></span>DAY2</span>
+      <span class="leg-item"><span class="leg-dot" style="background:#fde8c0;"></span>DAY3-7</span>
+      <span class="leg-item"><span class="leg-dot" style="background:#fcd5c0;"></span>DAY8-30</span>
+      <span class="leg-item"><span class="leg-dot" style="background:#fac8c8;"></span>DAY31+</span>
+    </div>
+    <div class="table-wrap">
+      <table id="pivotTable">
+        <thead id="pivotHead"></thead>
+        <tbody id="pivotBody"></tbody>
+      </table>
+    </div>
+    <div class="row-count" id="rowCount"></div>
+  </div>
+</div>
+
+<script>
+const WH_NAMES = {
+  '0901': 'Chill หน้าโรง (ศูนย์เล็ก-ใหญ่)',
+  '0902': 'Chill รอจ่ายในเครือ (ห้อง Chill โรง 3)',
+  '0903': 'Chill Co-Chain',
+  '0904': 'ห้อง DC CHILL'
+};
+let allData = [];
+let currentAges = [];
+
+// Day-of-year for today (BE calendar uses same day count as CE)
+function getTodayDay() {
+  const now = new Date();
+  const start = new Date(now.getFullYear(), 0, 0);
+  return Math.floor((now - start) / 86400000);
+}
+const TODAY_DAY = getTodayDay();
+
+// Date label: age=0 → today, age=1 → yesterday, etc.
+function dayLabel(age) {
+  const now = new Date();
+  const dt = new Date(now.getTime() - age * 86400000);
+  const beYear = dt.getFullYear() + 543;
+  return dt.getDate() + '/' + (dt.getMonth()+1) + '/' + String(beYear).slice(2);
+}
+
+// Extract 3-digit day-of-year from lot prefix e.g. "1869097" → 97
+function getDayFromLot(lotStr) {
+  const prefix = String(lotStr).split('-')[0];
+  if (prefix.length >= 7) {
+    const d = parseInt(prefix.slice(-3), 10);
+    if (d > 0 && d <= 366) return d;
+  }
+  return null;
+}
+
+// ── PARSER (original logic, proven to work) ──────────────────────────────────
+function parseData(rows) {
+  const items = [];
+  const WH_CODES = ['0901','0902','0903','0904'];
+  let curWH = null, curCode = null, curName = null, curUnitType = 'W', curUnitName = 'ก.ก.';
+
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    if (!row) continue;
+
+    // col B (index 1) — warehouse code, product code, or subtotal marker
+    // Use String() + trim() + handle numeric cell that Excel stores as number 901 etc.
+    const raw1 = row[1];
+    const c1 = raw1 != null ? String(raw1).trim() : null;
+
+    // Warehouse header — also match numeric variants like 901 → pad to '0901'
+    const c1pad = c1 && /^\d{3,4}$/.test(c1) ? c1.padStart(4,'0') : c1;
+    if (c1pad && WH_CODES.includes(c1pad)) {
+      curWH = c1pad;
+      curCode = null; curName = null; curUnitType = 'W'; curUnitName = 'ก.ก.';
+      continue;
+    }
+    if (!curWH) continue;
+    if (c1 === 'รวมตามสินค้า' || c1 === 'รวมทั้งหมด') continue;
+
+    const c4  = row[4]  != null ? String(row[4]).trim()  : null;
+    const c10 = row[10] != null ? String(row[10]).trim() : null;
+
+    // Product code row: starts with capital letter, no hyphen, length ≥ 4
+    if (c1 && /^[A-Z]/.test(c1) && !c1.includes('-') && c1.length >= 4) {
+      curCode = c1;
+      if (c4) curName = c4;
+      curUnitType = 'W'; curUnitName = 'ก.ก.';
+    }
+    if (c4 && curCode && !curName) curName = c4;
+    if (c4 && curCode && c4.length > (curName || '').length) curName = c4;
+
+    // Lot row: col K (index 10) contains "XXXXXXX-YYYYYY"
+    if (c10 && c10.includes('-') && c10 !== 'ล็อต') {
+      const lotDay = getDayFromLot(c10);
+      if (lotDay === null) continue;
+      const age = TODAY_DAY - lotDay;
+      if (age < 0) continue;
+
+      const qty = row[38] != null ? parseFloat(row[38]) : 0;
+      const wt  = row[41] != null ? parseFloat(row[41]) : 0;
+
+      // unit type: col AQ (index 44) = W or Q; col AT (index 47) = หน่วย text
+      const ut = row[44] != null ? String(row[44]).trim() : '';
+      const un = row[47] != null ? String(row[47]).trim() : '';
+      if (ut === 'W' || ut === 'Q') { curUnitType = ut; curUnitName = un || (ut==='W'?'ก.ก.':'ถุง'); }
+
+      if ((isNaN(qty) || qty === 0) && (isNaN(wt) || wt === 0)) continue;
+
+      const displayQty = isNaN(qty) ? 0 : qty;
+      const name = (c4 && c4.length > 3) ? c4 : (curName || curCode || '');
+      items.push({
+        wh: curWH, code: curCode || '', name,
+        lot: c10, lotDay, age,
+        qty: displayQty,
+        wt: isNaN(wt) ? 0 : wt,
+        unitType: curUnitType,
+        unitName: curUnitName
+      });
+    }
+  }
+  return items;
+}
+// ─────────────────────────────────────────────────────────────────────────────
+
+const uploadZone = document.getElementById('uploadZone');
+const fileInput  = document.getElementById('fileInput');
+
+uploadZone.addEventListener('click', () => fileInput.click());
+uploadZone.addEventListener('dragover',  e => { e.preventDefault(); uploadZone.classList.add('drag'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault(); uploadZone.classList.remove('drag');
+  if (e.dataTransfer.files[0]) processFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', e => { if (e.target.files[0]) processFile(e.target.files[0]); });
+
+function processFile(file) {
+  uploadZone.innerHTML = '<div class="loading-msg">⏳ กำลังอ่านไฟล์...</div>';
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const wb  = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+      const ws  = wb.Sheets[wb.SheetNames[0]];
+      const raw = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null });
+      allData = parseData(raw);
+
+      if (allData.length === 0) {
+        // Friendly debug: tell user what was found
+        const whFound = new Set();
+        const lotFound = [];
+        raw.forEach(row => {
+          if (!row) return;
+          row.forEach(cell => {
+            const s = String(cell ?? '').trim().padStart(4,'0');
+            if (['0901','0902','0903','0904'].includes(s)) whFound.add(s);
+          });
+          row.forEach(cell => {
+            const s = String(cell ?? '');
+            if (s.includes('-') && s.length > 8 && lotFound.length < 3) lotFound.push(s);
+          });
+        });
+        const whList = [...whFound].join(', ') || 'ไม่พบ';
+        const lotList = lotFound.join(', ') || 'ไม่พบ';
+        uploadZone.innerHTML = `<div class="loading-msg">
+          ⚠️ ไม่พบข้อมูลสินค้า<br>
+          <small>คลังที่พบ: <b>${whList}</b><br>
+          ตัวอย่าง Lot: ${lotList}<br>
+          จำนวนแถวทั้งหมด: ${raw.length}</small><br><br>
+          <button onclick="location.reload()" style="padding:6px 16px;border-radius:6px;border:1px solid #ccc;cursor:pointer;">ลองอีกครั้ง</button>
+        </div>`;
+        return;
+      }
+
+      renderReport();
+    } catch(err) {
+      uploadZone.innerHTML = `<div class="loading-msg">❌ อ่านไฟล์ไม่สำเร็จ<br><small>${err.message}</small><br><br>
+        <button onclick="location.reload()" style="padding:6px 16px;border-radius:6px;border:1px solid #ccc;cursor:pointer;">ลองอีกครั้ง</button></div>`;
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function renderReport() {
+  document.getElementById('reportArea').style.display = 'block';
+  uploadZone.style.display = 'none';
+  const now = new Date();
+  document.getElementById('todayInfo').textContent =
+    'DAY1 = วันนี้ ' + now.toLocaleDateString('th-TH', {year:'numeric',month:'long',day:'numeric'}) +
+    ' (Day ' + TODAY_DAY + ' ของปี)  |  อัปเดตข้อมูลใหม่: รีโหลดหน้าแล้วเลือกไฟล์ใหม่';
+  ['whSelect','searchInput','maxDays'].forEach(id => {
+    const el = document.getElementById(id);
+    el.addEventListener('change', buildPivot);
+    if (id === 'searchInput') el.addEventListener('input', buildPivot);
+  });
+  buildPivot();
+}
+
+function getFilteredData() {
+  const wh = document.getElementById('whSelect').value;
+  const q  = document.getElementById('searchInput').value.toLowerCase();
+  let data = wh === 'ALL' ? allData : allData.filter(d => d.wh === wh);
+  if (q) data = data.filter(d => d.code.toLowerCase().includes(q) || d.name.toLowerCase().includes(q));
+  return data;
+}
+
+function buildPivot() {
+  const maxD = parseInt(document.getElementById('maxDays').value);
+  const data = getFilteredData();
+
+  // Columns = union of ALL warehouses so every wh sees same Day columns
+  const agesSet = new Set(allData.map(d => d.age).filter(a => a <= maxD));
+  currentAges = Array.from(agesSet).sort((a, b) => a - b);
+
+  // Metrics
+  const totalQty  = Math.round(data.reduce((s,d) => s+d.qty, 0));
+  const uniqueSku = new Set(data.map(d => d.wh+'_'+d.code)).size;
+  const maxAge    = data.reduce((m,d) => Math.max(m,d.age), 0);
+  const critCount = data.filter(d => d.age > 90).length;
+  document.getElementById('metricsArea').innerHTML = `
+    <div class="mc"><div class="ml">SKU (รายการ)</div><div class="mv">${uniqueSku.toLocaleString()}</div></div>
+    <div class="mc"><div class="ml">ยอดรวมทั้งหมด (หน่วย)</div><div class="mv">${totalQty.toLocaleString()}</div></div>
+    <div class="mc"><div class="ml">จำนวน Day ที่มีสินค้า</div><div class="mv">${currentAges.length}</div></div>
+    <div class="mc"><div class="ml">อายุสูงสุด (วัน)</div><div class="mv">${maxAge}</div></div>
+    <div class="mc"><div class="ml" style="color:#c0392b;">Lot วิกฤต (&gt;90 วัน)</div><div class="mv" style="color:#c0392b;">${critCount}</div></div>
+  `;
+
+  const wh      = document.getElementById('whSelect').value;
+  const whOrder = wh === 'ALL' ? ['0901','0902','0903','0904'] : [wh];
+
+  // Group data
+  const grouped = {};
+  whOrder.forEach(w => grouped[w] = {});
+  data.forEach(item => {
+    if (!grouped[item.wh]) return;
+    if (!grouped[item.wh][item.code])
+      grouped[item.wh][item.code] = { name: item.name, byAge: {}, unitType: item.unitType||'W', unitName: item.unitName||'ก.ก.' };
+    if (item.age <= maxD)
+      grouped[item.wh][item.code].byAge[item.age] = (grouped[item.wh][item.code].byAge[item.age]||0) + item.qty;
+  });
+
+  // Table header
+  let head = '<tr><th class="sl1" rowspan="2">รหัสสินค้า</th><th class="sl2" rowspan="2">NAME</th>';
+  currentAges.forEach(a => {
+    head += `<th><div class="day-num">DAY${a+1}</div><div class="day-date">${dayLabel(a)}</div></th>`;
+  });
+  head += '<th><div class="day-num">Grand Total</div></th></tr>';
+  document.getElementById('pivotHead').innerHTML = head;
+
+  // Table body
+  const grandTotals = {}; currentAges.forEach(a => grandTotals[a] = 0);
+  let grandAll = 0, skuCount = 0, html = '';
+
+  whOrder.forEach(w => {
+    const skus = grouped[w];
+    const visible = Object.keys(skus).sort()
+      .filter(code => currentAges.reduce((s,a) => s+(skus[code].byAge[a]||0), 0) > 0);
+    if (!visible.length) return;
+    skuCount += visible.length;
+
+    html += `<tr class="wh-hdr">
+      <td class="sl1" colspan="2" style="position:sticky;left:0;z-index:2;background:#dbeeff;color:#0C447C;">
+        ${w} — ${WH_NAMES[w]||''}
+      </td>`;
+    currentAges.forEach(() => html += '<td style="background:#dbeeff;"></td>');
+    html += '<td style="background:#dbeeff;"></td></tr>';
+
+    const whTot = {}; currentAges.forEach(a => whTot[a] = 0); let whAll = 0;
+
+    visible.forEach(code => {
+      const sku = skus[code];
+      const rowTotal = currentAges.reduce((s,a) => s+(sku.byAge[a]||0), 0);
+      const isQ = sku.unitType === 'Q';
+      const badge = `<span style="display:inline-block;margin-left:5px;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:600;background:${isQ?'#dbeeff':'#e8f5e0'};color:${isQ?'#0C447C':'#1e5e08'};">${sku.unitName}</span>`;
+      html += `<tr><td class="sl1">${code}</td><td class="sl2" title="${sku.name}">${sku.name}${badge}</td>`;
+      currentAges.forEach(a => {
+        const v = sku.byAge[a] || 0;
+        whTot[a] += v; grandTotals[a] += v;
+        if (v > 0) {
+          const cls = a===0?'d1':a<=1?'d2':a<=6?'d3':a<=29?'d4':'d5p';
+          html += `<td class="num"><span class="cell-val ${cls}">${Math.round(v).toLocaleString()}</span></td>`;
+        } else {
+          html += '<td></td>';
+        }
+      });
+      whAll += rowTotal; grandAll += rowTotal;
+      html += `<td class="num" style="font-weight:600;">${Math.round(rowTotal).toLocaleString()}</td></tr>`;
+    });
+
+    html += `<tr class="wh-sub"><td class="sl1"></td><td class="sl2">รวม ${w}</td>`;
+    currentAges.forEach(a => {
+      const v = Math.round(whTot[a]);
+      html += v > 0 ? `<td class="num">${v.toLocaleString()}</td>` : '<td></td>';
+    });
+    html += `<td class="num">${Math.round(whAll).toLocaleString()}</td></tr>`;
+  });
+
+  html += '<tr class="grand"><td class="sl1"></td><td class="sl2">Grand Total</td>';
+  currentAges.forEach(a => {
+    const v = Math.round(grandTotals[a]);
+    html += v > 0 ? `<td class="num">${v.toLocaleString()}</td>` : '<td></td>';
+  });
+  html += `<td class="num">${Math.round(grandAll).toLocaleString()}</td></tr>`;
+
+  document.getElementById('pivotBody').innerHTML = html;
+  document.getElementById('rowCount').textContent =
+    `แสดง ${skuCount} SKU × ${currentAges.length} Day  |  คลิก Export Excel เพื่อดาวน์โหลด`;
+}
+
+function exportExcel() {
+  const maxD    = parseInt(document.getElementById('maxDays').value);
+  const wh      = document.getElementById('whSelect').value;
+  const data    = getFilteredData();
+  const ages    = currentAges;
+  const whOrder = wh === 'ALL' ? ['0901','0902','0903','0904'] : [wh];
+
+  const rows = [['รหัสสินค้า','NAME',...ages.map(a=>`DAY${a+1}\n${dayLabel(a)}`),'Grand Total']];
+
+  const grouped = {};
+  whOrder.forEach(w => grouped[w] = {});
+  data.forEach(item => {
+    if (!grouped[item.wh]) return;
+    if (!grouped[item.wh][item.code]) grouped[item.wh][item.code] = { name: item.name, byAge: {} };
+    if (item.age <= maxD)
+      grouped[item.wh][item.code].byAge[item.age] = (grouped[item.wh][item.code].byAge[item.age]||0) + item.qty;
+  });
+
+  const gTot = {}; ages.forEach(a => gTot[a] = 0); let gAll = 0;
+
+  whOrder.forEach(w => {
+    const skus = grouped[w];
+    const keys = Object.keys(skus).sort().filter(c => ages.reduce((s,a)=>s+(skus[c].byAge[a]||0),0)>0);
+    if (!keys.length) return;
+    rows.push([`${w} — ${WH_NAMES[w]||''}`,'', ...ages.map(()=>''),'']);
+    const wTot = {}; ages.forEach(a => wTot[a]=0); let wAll=0;
+    keys.forEach(code => {
+      const sku = skus[code]; let rT=0;
+      const row = [code, sku.name];
+      ages.forEach(a => { const v=sku.byAge[a]||0; row.push(v||''); wTot[a]+=v; gTot[a]+=v; rT+=v; });
+      row.push(rT); wAll+=rT; gAll+=rT; rows.push(row);
+    });
+    const sub=['',`รวม ${w}`]; ages.forEach(a=>sub.push(wTot[a]||'')); sub.push(wAll); rows.push(sub);
+  });
+  const gt=['','Grand Total']; ages.forEach(a=>gt.push(gTot[a]||'')); gt.push(gAll); rows.push(gt);
+
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'อายุสินค้า');
+  const now = new Date();
+  XLSX.writeFile(wb, `inventory_age_${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}.xlsx`);
+}
+</script>
+</body>
+</html>
